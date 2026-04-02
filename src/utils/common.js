@@ -31,6 +31,66 @@ export function generateRandomId(length = 8) {
 }
 
 /**
+ * 规范化多级子域名参数
+ * @param {unknown} levelsRaw
+ * @param {unknown} labelLengthRaw
+ * @returns {{ levels: number, labelLength: number }}
+ */
+export function normalizeSubdomainOptions(levelsRaw, labelLengthRaw) {
+  const levels = Math.max(0, Math.min(4, Number(levelsRaw) || 0));
+  const labelLength = Math.max(3, Math.min(16, Number(labelLengthRaw) || 6));
+  return { levels, labelLength };
+}
+
+/**
+ * 生成随机子域名前缀
+ * @param {number} levels
+ * @param {number} labelLength
+ * @returns {string}
+ */
+export function generateSubdomainPrefix(levels = 0, labelLength = 6) {
+  const normalizedLevels = Math.max(0, Math.min(4, Number(levels) || 0));
+  const normalizedLabelLength = Math.max(3, Math.min(16, Number(labelLength) || 6));
+  if (!normalizedLevels) return '';
+
+  const labels = [];
+  for (let i = 0; i < normalizedLevels; i++) {
+    labels.push(generateRandomId(normalizedLabelLength));
+  }
+  return labels.join('.');
+}
+
+/**
+ * 解析配置中的基础域名和预定义子域池
+ * @param {object} env
+ * @returns {string[]}
+ */
+export function resolveMailDomains(env = {}) {
+  const baseDomains = String(env.MAIL_DOMAIN || 'temp.example.com')
+    .split(/[,\s]+/)
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const subdomainEntries = String(env.MAIL_SUBDOMAIN_POOL || '')
+    .split(/[,\n]+/)
+    .map(item => item.trim().toLowerCase())
+    .filter(Boolean);
+
+  const domains = [...baseDomains];
+  for (const baseDomain of baseDomains) {
+    for (const entry of subdomainEntries) {
+      if (entry === baseDomain || entry.endsWith(`.${baseDomain}`)) {
+        domains.push(entry);
+        continue;
+      }
+      domains.push(`${entry}.${baseDomain}`);
+    }
+  }
+
+  return [...new Set(domains)].filter(Boolean);
+}
+
+/**
  * 验证邮箱地址格式
  * @param {string} email - 邮箱地址
  * @returns {boolean} 是否为有效的邮箱格式

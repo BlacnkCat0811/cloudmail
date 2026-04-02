@@ -1,0 +1,8 @@
+MAIL_DOMAIN=freemail.local.test
+MAIL_SUBDOMAIN_POOL=
+ADMIN_NAME=admin
+ADMIN_PASSWORD=freemail-admin-2026
+JWT_TOKEN=freemail-local-debug-2026-000001
+GUEST_PASSWORD=freemail-guest-2026
+SESSION_EXPIRE_DAYS=7
+RESEND_API_KEY=

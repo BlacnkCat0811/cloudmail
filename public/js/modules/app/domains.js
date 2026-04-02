@@ -8,11 +8,14 @@ import { isGuest } from './session.js';
 
 // 域名列表
 let domains = [];
+let predefinedSubdomainMode = false;
 
 // 存储键
 export const STORAGE_KEYS = {
   domain: 'mailfree:lastDomain',
-  length: 'mailfree:lastLen'
+  length: 'mailfree:lastLen',
+  subdomainLevels: 'mailfree:subdomainLevels',
+  subdomainLength: 'mailfree:subdomainLength'
 };
 
 /**
@@ -29,6 +32,14 @@ export function getDomains() {
  */
 export function setDomains(list) {
   domains = Array.isArray(list) ? list : [];
+}
+
+export function isPredefinedSubdomainMode() {
+  return predefinedSubdomainMode;
+}
+
+export function setPredefinedSubdomainMode(enabled) {
+  predefinedSubdomainMode = !!enabled;
 }
 
 /**
@@ -60,6 +71,7 @@ export function populateDomains(domainList, selectElement) {
  */
 export async function loadDomains(selectElement, api) {
   if (isGuest()) {
+    setPredefinedSubdomainMode(false);
     populateDomains(['example.com'], selectElement);
     return;
   }
@@ -87,6 +99,7 @@ export async function loadDomains(selectElement, api) {
   // 从 API 加载
   try {
     const r = await api('/api/domains');
+    setPredefinedSubdomainMode(r.headers.get('X-Subdomain-Pool-Mode') === 'enabled');
     const domainList = await r.json();
     if (Array.isArray(domainList) && domainList.length) {
       populateDomains(domainList, selectElement);
@@ -97,6 +110,7 @@ export async function loadDomains(selectElement, api) {
   
   // 降级处理
   if (!domainSet) {
+    setPredefinedSubdomainMode(false);
     const meta = (document.querySelector('meta[name="mail-domains"]')?.getAttribute('content') || '')
       .split(',').map(s => s.trim()).filter(Boolean);
     const fallback = [];
@@ -129,6 +143,26 @@ export function saveLength(length) {
   localStorage.setItem(STORAGE_KEYS.length, String(clamped));
 }
 
+export function getStoredSubdomainLevels() {
+  const stored = Number(localStorage.getItem(STORAGE_KEYS.subdomainLevels) || '0');
+  return Math.max(0, Math.min(4, isNaN(stored) ? 0 : stored));
+}
+
+export function saveSubdomainLevels(levels) {
+  const clamped = Math.max(0, Math.min(4, isNaN(levels) ? 0 : levels));
+  localStorage.setItem(STORAGE_KEYS.subdomainLevels, String(clamped));
+}
+
+export function getStoredSubdomainLength() {
+  const stored = Number(localStorage.getItem(STORAGE_KEYS.subdomainLength) || '6');
+  return Math.max(3, Math.min(16, isNaN(stored) ? 6 : stored));
+}
+
+export function saveSubdomainLength(length) {
+  const clamped = Math.max(3, Math.min(16, isNaN(length) ? 6 : length));
+  localStorage.setItem(STORAGE_KEYS.subdomainLength, String(clamped));
+}
+
 /**
  * 获取选中的域名索引
  * @param {HTMLSelectElement} selectElement - 下拉框元素
@@ -154,10 +188,16 @@ export function updateRangeProgress(input) {
 export default {
   getDomains,
   setDomains,
+  isPredefinedSubdomainMode,
+  setPredefinedSubdomainMode,
   populateDomains,
   loadDomains,
   getStoredLength,
   saveLength,
+  getStoredSubdomainLevels,
+  saveSubdomainLevels,
+  getStoredSubdomainLength,
+  saveSubdomainLength,
   getSelectedDomainIndex,
   updateRangeProgress,
   STORAGE_KEYS

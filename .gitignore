@@ -1,4 +1,4 @@
-# Dependencies
+﻿# Dependencies
 node_modules/
 npm-debug.log*
 yarn-debug.log*
@@ -42,6 +42,7 @@ jspm_packages/
 
 # Optional npm cache directory
 .npm
+.npm-cache/
 
 # Optional eslint cache
 .eslintcache
@@ -68,7 +69,7 @@ dist
 
 # Gatsby files
 .cache/
-# public - 注释掉，因为我们需要 public 目录用于静态资源
+# public - 娉ㄩ噴鎺夛紝鍥犱负鎴戜滑闇€瑕?public 鐩綍鐢ㄤ簬闈欐€佽祫婧?
 
 # Storybook build outputs
 .out

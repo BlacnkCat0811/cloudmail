@@ -148,7 +148,12 @@ export async function mockApi(path, options = {}) {
 
   // GET /api/domains
   if (url.pathname === '/api/domains') {
-    return new Response(JSON.stringify(MOCK_STATE.domains), { headers: jsonHeaders });
+    return new Response(JSON.stringify(MOCK_STATE.domains), {
+      headers: {
+        ...jsonHeaders,
+        'X-Subdomain-Pool-Mode': 'disabled'
+      }
+    });
   }
 
   // GET /api/generate

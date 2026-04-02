@@ -11,6 +11,12 @@ import { startAutoRefresh, stopAutoRefresh } from './auto-refresh.js';
 import { resetPager } from './email-list.js';
 import { resetMbPage } from './mailbox-list.js';
 
+function getSubdomainConfig(elements) {
+  const levels = Math.max(0, Math.min(4, Number(elements?.subdomainLevels?.value || 0)));
+  const subdomainLength = Math.max(3, Math.min(16, Number(elements?.subdomainLength?.value || 6)));
+  return { levels, subdomainLength };
+}
+
 /**
  * 生成随机邮箱
  * @param {object} elements - DOM 元素
@@ -29,8 +35,15 @@ export async function generateMailbox(elements, lenRange, domainSelect, api, sho
     setButtonLoading(gen, '生成中…');
     const len = Number(lenRange?.value || getStoredLength());
     const domainIndex = getSelectedDomainIndex(domainSelect);
+    const { levels, subdomainLength } = getSubdomainConfig(elements);
+    const params = new URLSearchParams({
+      length: String(len),
+      domainIndex: String(domainIndex),
+      subdomainLevels: String(levels),
+      subdomainLength: String(subdomainLength)
+    });
     
-    const r = await api(`/api/generate?length=${len}&domainIndex=${domainIndex}`);
+    const r = await api(`/api/generate?${params.toString()}`);
     if (!r.ok) throw new Error(await r.text());
     
     const data = await r.json();
@@ -81,11 +94,12 @@ export async function generateNameMailbox(elements, lenRange, domainSelect, api,
     const len = Number(lenRange?.value || getStoredLength());
     const domainIndex = getSelectedDomainIndex(domainSelect);
     const localName = generateRandomId(len);
+    const { levels, subdomainLength } = getSubdomainConfig(elements);
     
     const r = await api('/api/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ local: localName, domainIndex })
+      body: JSON.stringify({ local: localName, domainIndex, subdomainLevels: levels, subdomainLength })
     });
     
     if (!r.ok) throw new Error(await r.text());
@@ -136,11 +150,12 @@ export async function createCustomMailbox(elements, domainSelect, api, showToast
       return;
     }
     const domainIndex = getSelectedDomainIndex(domainSelect);
+    const { levels, subdomainLength } = getSubdomainConfig(elements);
     
     const r = await api('/api/create', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ local, domainIndex })
+      body: JSON.stringify({ local, domainIndex, subdomainLevels: levels, subdomainLength })
     });
     
     if (!r.ok) throw new Error(await r.text());

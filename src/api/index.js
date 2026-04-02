@@ -24,6 +24,8 @@ export async function handleApiRequest(request, db, mailDomains, options = {
   r2: null,
   authPayload: null,
   mailboxOnly: false
+  ,
+  subdomainPoolRaw: ''
 }) {
   const url = new URL(request.url);
   const path = url.pathname;

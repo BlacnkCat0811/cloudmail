@@ -15,7 +15,7 @@ import { getCurrentMailbox, setCurrentMailbox, loadCurrentMailbox, clearCurrentM
 import { renderPager, sliceByPage, prevPage, nextPage, resetPager, setView, isSentViewActive, renderEmailItem, markViewLoaded, isFirstLoad } from './modules/app/email-list.js';
 import { renderMailboxList, renderMbPager, getCurrentPage, setCurrentPage, getPageSize, prevMbPage, nextMbPage, resetMbPage, setSearchTerm, getSearchTerm, setLoading, isLoadingMailboxes, setLastCount, getLastCount } from './modules/app/mailbox-list.js';
 import { initSessionFromCache, validateSession, isGuest, isAdmin, applySessionUI, initGuestMode } from './modules/app/session.js';
-import { loadDomains, getStoredLength, saveLength, updateRangeProgress, getSelectedDomainIndex, populateDomains, STORAGE_KEYS } from './modules/app/domains.js';
+import { loadDomains, getStoredLength, saveLength, updateRangeProgress, getSelectedDomainIndex, populateDomains, STORAGE_KEYS, getStoredSubdomainLevels, saveSubdomainLevels, getStoredSubdomainLength, saveSubdomainLength, isPredefinedSubdomainMode } from './modules/app/domains.js';
 import { initCompose, showSentEmailDetail } from './modules/app/compose.js';
 import { showEmailDetail, deleteEmailById, deleteSentById, copyFromEmailList, prefetchEmails } from './modules/app/email-viewer.js';
 import { generateMailbox, generateNameMailbox, createCustomMailbox, updateEmailDisplay, selectMailboxAddress, toggleMailboxPin, deleteMailboxAddress, copyMailboxAddress, clearAllEmails, logout } from './modules/app/mailbox-actions.js';
@@ -68,7 +68,9 @@ const els = {
   sidebarToggle: document.getElementById('sidebar-toggle'), sidebarToggleIcon: document.getElementById('sidebar-toggle-icon'),
   sidebar: document.querySelector('.sidebar'), container: document.querySelector('.container'),
   forwardSetting: document.getElementById('forward-setting'), toggleFavorite: document.getElementById('toggle-favorite'),
-  favoriteIcon: document.getElementById('favorite-icon'), favoriteText: document.getElementById('favorite-text')
+  favoriteIcon: document.getElementById('favorite-icon'), favoriteText: document.getElementById('favorite-text'),
+  subdomainLevels: document.getElementById('subdomain-levels'), subdomainLength: document.getElementById('subdomain-length'),
+  subdomainLevelsItem: document.getElementById('subdomain-levels-item'), subdomainLengthItem: document.getElementById('subdomain-length-item')
 };
 const lenRange = document.getElementById('len-range'), lenVal = document.getElementById('len-val'), domainSelect = document.getElementById('domain-select');
 
@@ -105,6 +107,15 @@ async function refresh() {
 }
 
 function autoRefreshCallback() { if (countdown > 0) { countdown--; showCountdown(); if (countdown <= 0) refresh().finally(() => { countdown = REFRESH_INTERVAL; showCountdown(); }); }}
+
+function syncSubdomainConfigVisibility() {
+  const hidden = isPredefinedSubdomainMode();
+  if (els.subdomainLevelsItem) els.subdomainLevelsItem.style.display = hidden ? 'none' : '';
+  if (els.subdomainLengthItem) els.subdomainLengthItem.style.display = hidden ? 'none' : '';
+  if (hidden && els.subdomainLevels) {
+    els.subdomainLevels.value = '0';
+  }
+}
 
 // 加载邮箱列表
 async function loadMailboxes(opts = {}) {
@@ -163,6 +174,14 @@ if (els.mbSearch) { let t = null; els.mbSearch.oninput = () => { if (t) clearTim
 
 // 长度滑块
 if (lenRange && lenVal) { lenRange.value = String(getStoredLength()); lenVal.textContent = String(getStoredLength()); updateRangeProgress(lenRange); lenRange.oninput = () => { lenVal.textContent = lenRange.value; saveLength(Number(lenRange.value)); updateRangeProgress(lenRange); };}
+if (els.subdomainLevels) {
+  els.subdomainLevels.value = String(getStoredSubdomainLevels());
+  els.subdomainLevels.onchange = () => saveSubdomainLevels(Number(els.subdomainLevels.value));
+}
+if (els.subdomainLength) {
+  els.subdomainLength.value = String(getStoredSubdomainLength());
+  els.subdomainLength.onchange = () => saveSubdomainLength(Number(els.subdomainLength.value));
+}
 
 // 自定义邮箱
 if (els.toggleCustom) els.toggleCustom.onclick = () => { if (els.customOverlay) { const vis = els.customOverlay.style.display !== 'none'; els.customOverlay.style.display = vis ? 'none' : 'flex'; if (!vis) setTimeout(() => els.customLocalOverlay?.focus(), 50); }};
@@ -200,6 +219,7 @@ initCompose(els, api, showToast);
   if (!s) { clearCurrentMailbox(); stopAutoRefresh(); location.replace('/html/login.html'); return; }
   if (s.role === 'guest') { initGuestMode(); if (domainSelect) { domainSelect.innerHTML = '<option value="0">example.com</option>'; domainSelect.disabled = true; } populateDomains(['example.com'], domainSelect); }
   else await loadDomains(domainSelect, api);
+  syncSubdomainConfigVisibility();
   try { const qr = await api('/api/user/quota'); const q = await qr.json(); const el = document.getElementById('quota'); if (el && q) { el.textContent = isAdmin() ? `${q.total || 0} 邮箱` : `${q.used || 0} / ${q.limit || 0}`; }} catch(_) {}
   await loadMailboxes();
   

@@ -6,7 +6,7 @@
 import { Router, createJwt, buildSessionCookie, verifyMailboxLogin, authMiddleware } from '../middleware/index.js';
 import { handleApiRequest } from '../api/index.js';
 import { getDatabaseWithValidation } from '../db/index.js';
-import { verifyPassword } from '../utils/common.js';
+import { verifyPassword, resolveMailDomains } from '../utils/common.js';
 import { handleEmailReceive } from '../email/receiver.js';
 
 /**
@@ -228,13 +228,11 @@ async function delegateApiRequest(context) {
     return new Response('数据库连接失败', { status: 500 });
   }
 
-  const MAIL_DOMAINS = (env.MAIL_DOMAIN || 'temp.example.com')
-    .split(/[,\s]+/)
-    .map(d => d.trim())
-    .filter(Boolean);
+  const MAIL_DOMAINS = resolveMailDomains(env);
 
   const RESEND_API_KEY = env.RESEND_API_KEY || env.RESEND_TOKEN || env.RESEND || '';
   const ADMIN_NAME = String(env.ADMIN_NAME || 'admin').trim().toLowerCase();
+  const SUBDOMAIN_POOL_RAW = String(env.MAIL_SUBDOMAIN_POOL || '');
 
   // 访客只允许读取模拟数据
   if ((authPayload.role || 'admin') === 'guest') {
@@ -242,6 +240,7 @@ async function delegateApiRequest(context) {
       mockOnly: true,
       resendApiKey: RESEND_API_KEY,
       adminName: ADMIN_NAME,
+      subdomainPoolRaw: SUBDOMAIN_POOL_RAW,
       r2: env.MAIL_EML,
       authPayload
     });
@@ -253,6 +252,7 @@ async function delegateApiRequest(context) {
       mockOnly: false,
       resendApiKey: RESEND_API_KEY,
       adminName: ADMIN_NAME,
+      subdomainPoolRaw: SUBDOMAIN_POOL_RAW,
       r2: env.MAIL_EML,
       authPayload,
       mailboxOnly: true
@@ -263,6 +263,7 @@ async function delegateApiRequest(context) {
     mockOnly: false,
     resendApiKey: RESEND_API_KEY,
     adminName: ADMIN_NAME,
+    subdomainPoolRaw: SUBDOMAIN_POOL_RAW,
     r2: env.MAIL_EML,
     authPayload
   });

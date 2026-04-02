@@ -5,7 +5,7 @@
 
 import { getJwtPayload, isStrictAdmin, errorResponse } from './helpers.js';
 import { buildMockMailboxes, MOCK_DOMAINS } from './mock.js';
-import { extractEmail, generateRandomId } from '../utils/common.js';
+import { extractEmail, generateRandomId, generateSubdomainPrefix, normalizeSubdomainOptions } from '../utils/common.js';
 import { getCachedUserQuota, getCachedSystemStat } from '../utils/cache.js';
 import {
   getOrCreateMailboxId,
@@ -14,6 +14,20 @@ import {
   assignMailboxToUser
 } from '../db/index.js';
 import { handleMailboxAdminApi } from './mailboxAdmin.js';
+
+function buildMailboxAddress(local, baseDomain, subdomainLevelsRaw, subdomainLengthRaw) {
+  const normalizedLocal = String(local || '').trim().toLowerCase();
+  const normalizedDomain = String(baseDomain || '').trim().toLowerCase();
+  const { levels, labelLength } = normalizeSubdomainOptions(subdomainLevelsRaw, subdomainLengthRaw);
+  const subdomainPrefix = generateSubdomainPrefix(levels, labelLength);
+  const fullDomain = subdomainPrefix ? `${subdomainPrefix}.${normalizedDomain}` : normalizedDomain;
+  return {
+    email: `${normalizedLocal}@${fullDomain}`,
+    domain: fullDomain,
+    subdomainLevels: levels,
+    subdomainLength: labelLength
+  };
+}
 
 /**
  * 处理邮箱管理相关 API
@@ -30,9 +44,22 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
 
   // 返回域名列表给前端
   if (path === '/api/domains' && request.method === 'GET') {
-    if (isMock) return Response.json(MOCK_DOMAINS);
+    if (isMock) {
+      return new Response(JSON.stringify(MOCK_DOMAINS), {
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Subdomain-Pool-Mode': 'disabled'
+        }
+      });
+    }
     const domains = Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')];
-    return Response.json(domains);
+    const hasSubdomainPool = String(options?.subdomainPoolRaw || '').trim() ? 'enabled' : 'disabled';
+    return new Response(JSON.stringify(domains), {
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Subdomain-Pool-Mode': hasSubdomainPool
+      }
+    });
   }
 
   // 随机生成邮箱
@@ -42,22 +69,28 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
     const domains = isMock ? MOCK_DOMAINS : (Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')]);
     const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(url.searchParams.get('domainIndex') || 0)));
     const chosenDomain = domains[domainIdx] || domains[0];
-    const email = `${randomId}@${chosenDomain}`;
+    const built = buildMailboxAddress(
+      randomId,
+      chosenDomain,
+      url.searchParams.get('subdomainLevels'),
+      url.searchParams.get('subdomainLength')
+    );
+    const email = built.email;
     
     if (!isMock) {
       try {
         const payload = getJwtPayload(request, options);
         if (payload?.userId) {
           await assignMailboxToUser(db, { userId: payload.userId, address: email });
-          return Response.json({ email, expires: Date.now() + 3600000 });
+          return Response.json({ email, domain: built.domain, subdomainLevels: built.subdomainLevels, subdomainLength: built.subdomainLength, expires: Date.now() + 3600000 });
         }
         await getOrCreateMailboxId(db, email);
-        return Response.json({ email, expires: Date.now() + 3600000 });
+        return Response.json({ email, domain: built.domain, subdomainLevels: built.subdomainLevels, subdomainLength: built.subdomainLength, expires: Date.now() + 3600000 });
       } catch (e) {
         return errorResponse(String(e?.message || '创建失败'), 400);
       }
     }
-    return Response.json({ email, expires: Date.now() + 3600000 });
+    return Response.json({ email, domain: built.domain, subdomainLevels: built.subdomainLevels, subdomainLength: built.subdomainLength, expires: Date.now() + 3600000 });
   }
 
   // 自定义创建邮箱
@@ -71,8 +104,8 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
         const domains = MOCK_DOMAINS;
         const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(body.domainIndex || 0)));
         const chosenDomain = domains[domainIdx] || domains[0];
-        const email = `${local}@${chosenDomain}`;
-        return Response.json({ email, expires: Date.now() + 3600000 });
+        const built = buildMailboxAddress(local, chosenDomain, body.subdomainLevels, body.subdomainLength);
+        return Response.json({ email: built.email, domain: built.domain, subdomainLevels: built.subdomainLevels, subdomainLength: built.subdomainLength, expires: Date.now() + 3600000 });
       } catch (_) { return errorResponse('Bad Request', 400); }
     }
     
@@ -84,7 +117,8 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
       const domains = Array.isArray(mailDomains) ? mailDomains : [(mailDomains || 'temp.example.com')];
       const domainIdx = Math.max(0, Math.min(domains.length - 1, Number(body.domainIndex || 0)));
       const chosenDomain = domains[domainIdx] || domains[0];
-      const email = `${local}@${chosenDomain}`;
+      const built = buildMailboxAddress(local, chosenDomain, body.subdomainLevels, body.subdomainLength);
+      const email = built.email;
       
       try {
         const payload = getJwtPayload(request, options);
@@ -94,7 +128,7 @@ export async function handleMailboxesApi(request, db, mailDomains, url, path, op
         } else {
           await getOrCreateMailboxId(db, email);
         }
-        return Response.json({ email, expires: Date.now() + 3600000 });
+        return Response.json({ email, domain: built.domain, subdomainLevels: built.subdomainLevels, subdomainLength: built.subdomainLength, expires: Date.now() + 3600000 });
       } catch (e) {
         return errorResponse(String(e?.message || '创建失败'), 400);
       }
